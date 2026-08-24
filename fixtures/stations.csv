@@ -1,0 +1,5 @@
+station_id,operator,elevation_m,temperature_c,measured_at,quality_flag,readings_count
+06240,KNMI,-3.3,14.2,2026-08-01T12:00:00Z,valid,288
+06260,KNMI,1.9,13.8,2026-08-01T12:00:00Z,valid,288
+06344,KNMI,-4.3,15.1,2026-08-01T12:00:00Z,suspect,276
+06370,KNMI,22.6,14.9,2026-08-01T12:00:00Z,valid,288

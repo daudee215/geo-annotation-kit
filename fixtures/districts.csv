@@ -1,0 +1,7 @@
+district_code,district_name,population,area_ha,households,mean_income_eur,density_class,survey_year
+GM0363A,Centrum,86420,802.5,52310,31200,high,2023
+GM0363B,Zuid,148300,1712.0,79640,42800,high,2023
+GM0363C,Noord,94210,4906.3,44120,28900,low,2023
+GM0363D,West,146500,1024.7,72380,30100,high,2023
+GM0363E,Oost,138900,2117.8,68950,32400,medium,2023
+GM0363F,Nieuw-West,158200,3168.4,71230,26700,medium,2022

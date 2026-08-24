@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geo-annotation-kit"
+version = "0.1.0"
+description = "Semantic annotation of geodata attributes, with inter-annotator agreement measured on the axis it belongs on"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENCE" }
+authors = [{ name = "M. Daud Tasleem", email = "daudtasleem215@gmail.com" }]
+keywords = ["geodata", "annotation", "inter-annotator agreement", "krippendorff", "gold standard", "GIScience"]
+
+# Deliberately empty. The agreement mathematics decides whether a corpus is fit
+# to train on, so it is standard library and checkable without installing a
+# geospatial stack first. See the geo extra for the loaders that need one.
+dependencies = []
+
+[project.optional-dependencies]
+geo = ["geopandas>=0.14"]
+# Used only by the cross-check in tests/test_agreement.py, which skips when
+# these are absent rather than failing.
+check = ["krippendorff>=0.6", "numpy>=1.24"]
+
+[project.urls]
+Homepage = "https://github.com/daudee215/geo-annotation-kit"
+Related = "https://github.com/daudee215/typed-workflow-layer"
+
+[tool.setuptools]
+packages = ["gak"]
