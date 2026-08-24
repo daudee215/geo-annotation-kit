@@ -40,3 +40,20 @@ jobs:
             echo "The reference cross-check skipped in the job that exists to run it."
             exit 1
           fi
+
+  geo:
+    name: geopandas loaders against a real GeoPackage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install '.[geo]'
+      - name: The GeoPackage tests must run here, not skip
+        run: |
+          python -m unittest tests.test_geo -v 2>&1 | tee geo.txt
+          if grep -q "skipped" geo.txt; then
+            echo "The GeoPackage tests skipped in the job that exists to run them."
+            exit 1
+          fi

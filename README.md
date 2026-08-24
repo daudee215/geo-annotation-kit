@@ -10,11 +10,15 @@ with is the type system of
 annotated here produces the typed sources that package consumes.
 
 Python 3.10. The core installs and runs with **no dependencies**. GeoPackage, Shapefile
-and anything else GDAL reads need the optional `geo` extra.
+and anything else GDAL reads need the optional `geo` extra, and those loaders are tested
+against a real GeoPackage rather than merely written.
 
 ```
 python3 demo.py
-python3 -m unittest discover -s tests
+python3 -m unittest discover -s tests          # 79 tests, nothing to install
+
+pip install '.[geo]'
+python3 -m unittest tests.test_geo             # the GeoPackage loaders
 ```
 
 ## The problem
@@ -78,6 +82,23 @@ gives 1.0, systematic opposition gives a negative alpha, ordinal beats nominal w
 errors are neighbours, and units nobody paired are excluded rather than counted as
 agreement.
 
+The geopandas loaders are held to the same standard. `tests/test_geo.py` reads a real
+two-layer GeoPackage with a CRS, a datetime column and deliberate nulls, and a CI job
+fails if those tests skip rather than run. Writing that fixture found a bug on the first
+attempt, described below.
+
+### The bug the fixture found
+
+`_profile` decided a value was missing with `value not in (None, "")`. pandas represents a
+missing number as `NaN`, and `float("nan") not in (None, "")` is `True`, so every null in
+every geodata file was counted as present and a column with a quarter of its incomes
+missing reported zero percent null. Neither the CSV nor the GeoJSON reader can produce
+`NaN`, so no test in the dependency-free suite could have caught it.
+
+The predicate is now `value != value` for the NaN case, which also catches `pandas.NaT`,
+and there are tests asserting that `0`, `0.0` and `False` are values rather than missing,
+because the obvious fix of a truthiness test would have discarded a population of zero.
+
 ## Design decisions
 
 **Three rules and one refusal, when building a gold standard.** Unanimous and strict
@@ -122,8 +143,9 @@ Read this before the code.
   and Nominal/Ordinal splits, but no inter-annotator study has been run. Every number in
   the demo is a demonstration of the machinery, not a finding about a corpus.
 - **No live PDOK, Kadaster or CBS ingestion.** `from_vector` reads whatever geopandas
-  reads and `from_geodataframe` takes a frame from a WFS call, but nothing here fetches.
-  Bundled fixtures are small and synthetic.
+  reads and `from_geodataframe` takes a frame from a WFS call, both tested against a real
+  GeoPackage, but nothing here fetches over the network. Bundled fixtures are small and
+  synthetic.
 - **21 units is not a study.** The bootstrap interval on the demo's concept axis runs from
   0.483 to 1.000, which is the honest reading and the reason intervals are reported at all.
 - **Alpha is computed for nominal and ordinal only.** Interval and ratio levels are defined
@@ -161,7 +183,8 @@ Read this before the code.
 | `gak/adjudicate.py` | resolution rules, gold standard, scoring against it |
 | `gak/report.py` | the Markdown report, ending in a verdict |
 | `demo.py` | a calibration round end to end on three layers |
-| `tests/` | 62 unittest cases, including the reference cross-check |
+| `fixtures/` | GeoJSON, CSV, and a two-layer GeoPackage with a CRS and nulls |
+| `tests/` | 79 unittest cases, the reference cross-check and the GeoPackage loaders |
 
 ## Licence
 

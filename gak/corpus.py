@@ -82,8 +82,25 @@ class Unit:
         }
 
 
+def _is_missing(value) -> bool:
+    """True for every way a missing value arrives here.
+
+    None and the empty string come from the standard library readers. NaN comes
+    from pandas, and it needs its own test: `float("nan") not in (None, "")` is
+    True, so a membership check counts every missing number as present. That bug
+    was in this function until a GeoPackage with a null income column reported
+    zero percent null, which the CSV and GeoJSON paths could never have shown
+    because neither produces NaN.
+
+    pandas.NaT is caught by the same identity, since NaT != NaT as well.
+    """
+    if value is None or value == "":
+        return True
+    return value != value
+
+
 def _profile(values: Sequence, examples: int = 4) -> dict:
-    present = [v for v in values if v not in (None, "")]
+    present = [v for v in values if not _is_missing(v)]
     distinct = []
     for value in present:
         text = str(value)
@@ -108,7 +125,7 @@ def _infer_dtype(values: Sequence) -> str:
     answer in front of the annotator and bias the labels, which is the failure
     this whole package is built to detect.
     """
-    present = [str(v) for v in values if v not in (None, "")]
+    present = [str(v) for v in values if not _is_missing(v)]
     if not present:
         return "empty"
     integers = floats = 0
