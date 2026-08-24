@@ -1,5 +1,7 @@
 # geo-annotation-kit
 
+[![tests](https://github.com/daudee215/geo-annotation-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/daudee215/geo-annotation-kit/actions/workflows/tests.yml)
+
 Semantic annotation of geodata attributes, with the agreement actually measured.
 
 Written by M. Daud Tasleem in August 2026. The schema it ships
