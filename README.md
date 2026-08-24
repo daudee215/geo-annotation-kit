@@ -7,7 +7,9 @@ Semantic annotation of geodata attributes, with the agreement actually measured.
 Written by M. Daud Tasleem in August 2026. The schema it ships
 with is the type system of
 [typed-workflow-layer](https://github.com/daudee215/typed-workflow-layer), so a corpus
-annotated here produces the typed sources that package consumes.
+annotated here produces the typed sources that package consumes. The answers those
+workflows produce are put in front of people and scored in
+[geoqa-study-harness](https://github.com/daudee215/geoqa-study-harness).
 
 Python 3.10. The core installs and runs with **no dependencies**. GeoPackage, Shapefile
 and anything else GDAL reads need the optional `geo` extra, and those loaders are tested

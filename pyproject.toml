@@ -26,6 +26,7 @@ check = ["krippendorff>=0.6", "numpy>=1.24"]
 [project.urls]
 Homepage = "https://github.com/daudee215/geo-annotation-kit"
 Related = "https://github.com/daudee215/typed-workflow-layer"
+Evaluation = "https://github.com/daudee215/geoqa-study-harness"
 
 [tool.setuptools]
 packages = ["gak"]
