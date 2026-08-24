@@ -95,6 +95,8 @@ class TestAlphaProperties(unittest.TestCase):
             "u2": {"a": "Ratio", "b": "Nominal"},
             "u3": {"a": "Nominal", "b": "Ratio"},
             "u4": {"a": "Ratio", "b": "Nominal"},
+            "u5": {"a": "Nominal", "b": "Ratio"},
+            "u6": {"a": "Ratio", "b": "Nominal"},
         }
         self.assertLess(ag.krippendorff_alpha(opposed, SCALE, "nominal").value, 0.0)
 
@@ -160,10 +162,71 @@ class TestKappas(unittest.TestCase):
             "u1": {"a": "Nominal", "b": "Nominal", "c": "Nominal"},
             "u2": {"a": "Ratio", "b": "Ratio", "c": "Ratio"},
             "u3": {"a": "Ordinal", "b": "Interval", "c": "Ordinal"},
-            "u4": {"a": "Nominal", "b": "Ordinal"},
+            "u4": {"a": "Interval", "b": "Interval", "c": "Ratio"},
+            "u5": {"a": "Nominal", "b": "Nominal", "c": "Ordinal"},
+            "u6": {"a": "Nominal", "b": "Ordinal"},
         }
         result = ag.fleiss_kappa(uneven)
         self.assertIn("dropped", result.note)
+        self.assertIn("1 unit ", result.note)
+
+
+class TestDegenerateData(unittest.TestCase):
+    """The cases where a coefficient is arithmetically fine and means nothing.
+
+    All three coefficients have to agree about these, because a reviewer
+    reading one figure of 1.0 beside two "not computable" figures on the same
+    data will believe the 1.0, and it was the wrong one.
+    """
+
+    def test_alpha_refuses_when_one_label_is_used_throughout(self):
+        """Not 1.0. Alpha corrects observed disagreement against expected
+        disagreement, and when everybody used one label there is none of the
+        second, so the ratio is 0/0. Reporting 1.0 said the annotators agreed
+        perfectly when the data cannot tell a careful coder from one pressing
+        the same key. The reference package raises here."""
+        flat = {"u{0}".format(i): {"a": "Ratio", "b": "Ratio"} for i in range(6)}
+        result = ag.krippendorff_alpha(flat, SCALE, "ordinal")
+        self.assertIsNone(result.value)
+        self.assertIn("undefined", result.note)
+
+    def test_all_three_coefficients_refuse_the_same_degenerate_data(self):
+        flat = {"u{0}".format(i): {"a": "Ratio", "b": "Ratio"} for i in range(6)}
+        self.assertIsNone(ag.krippendorff_alpha(flat, SCALE, "ordinal").value)
+        self.assertIsNone(ag.cohen_kappa(flat).value)
+        self.assertIsNone(ag.fleiss_kappa(flat).value)
+
+
+class TestMinimumSample(unittest.TestCase):
+    """A coefficient over one unit is a number, not a measurement.
+
+    geodata-server-bench refuses a percentile its sample cannot support and
+    names the shortfall. These do the same, so the two packages do not disagree
+    about whether a figure too small to mean anything gets printed.
+    """
+
+    def test_one_unit_is_refused_by_every_coefficient(self):
+        tiny = {"u1": {"a": "Interval", "b": "Ratio"}}
+        for result in (ag.krippendorff_alpha(tiny, SCALE, "ordinal"),
+                       ag.cohen_kappa(tiny),
+                       ag.fleiss_kappa(tiny)):
+            self.assertIsNone(result.value, result.statistic)
+            self.assertIn("this sample has 1", result.note)
+
+    def test_the_note_names_both_the_requirement_and_the_shortfall(self):
+        four = {
+            "u1": {"a": "Interval", "b": "Ratio"},
+            "u2": {"a": "Interval", "b": "Interval"},
+            "u3": {"a": "Nominal", "b": "Ordinal"},
+            "u4": {"a": "Ratio", "b": "Ratio"},
+        }
+        note = ag.krippendorff_alpha(four, SCALE, "ordinal").note
+        self.assertIn(str(ag.MINIMUM_FOR["Krippendorff's alpha"]), note)
+        self.assertIn("this sample has 4", note)
+
+    def test_the_floor_does_not_bite_on_a_sample_that_clears_it(self):
+        self.assertIsNotNone(ag.krippendorff_alpha(PERFECT, SCALE, "nominal").value)
+        self.assertIsNotNone(ag.cohen_kappa(PERFECT).value)
 
 
 class TestPercentAgreement(unittest.TestCase):

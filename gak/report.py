@@ -20,6 +20,17 @@ def _fmt(value: Optional[float], places: int = 3) -> str:
     return "not computable" if value is None else "{0:.{1}f}".format(value, places)
 
 
+def _band(value: Optional[float]) -> str:
+    """The Landis and Koch band without the attribution trailing it."""
+    return agreement.interpret(value).replace(" (Landis and Koch)", "")
+
+
+# Statistics that treat every disagreement as one error. On an ordered axis
+# that is the mistake this package exists to point out, so the name says so in
+# the table rather than in a footnote the reader has already passed.
+NOMINAL_ONLY = ("Fleiss' kappa", "Cohen's kappa")
+
+
 def axis_section(
     matrix: Dict[str, Dict[str, str]],
     schema: Schema,
@@ -47,24 +58,75 @@ def axis_section(
         "| statistic | value | 95% interval | n |",
         "| --- | --- | --- | --- |",
     ]
+    notes = []
+    shown = []
     for result in (alpha, fleiss, cohen, percent):
         if result.value is None and result.statistic != "percent agreement":
             continue
+        name = result.statistic
+        if axis.is_ordinal and name in NOMINAL_ONLY:
+            name += " (nominal, ignores the ordering)"
         interval = (
             "{0} to {1}".format(_fmt(result.low), _fmt(result.high))
             if result.low is not None else "not computed"
         )
         lines.append(
             "| {0} | {1} | {2} | {3} |".format(
-                result.statistic, _fmt(result.value), interval, result.units
+                name, _fmt(result.value), interval, result.units
             )
         )
+        shown.append(result)
+        if result.note:
+            notes.append("- {0}: {1}.".format(name, result.note))
 
-    lines += [
-        "",
-        "Reading: {0}.".format(agreement.interpret(alpha.value)),
-    ]
-    if percent.value is not None and distribution.get("chance_agreement"):
+    if notes:
+        lines += ["", "Notes on the table above:", ""] + notes
+
+    if len({result.units for result in shown}) > 1:
+        lines += [
+            "",
+            "The n column is not the same on every row. A statistic that cannot "
+            "use a unit drops it and says so in the notes; alpha keeps units the "
+            "kappas discard, which is why its n is the largest.",
+        ]
+
+    if axis.is_ordinal:
+        marked = [r for r in shown if r.statistic in NOMINAL_ONLY and r.value is not None]
+        if marked and alpha.value is not None:
+            worst = min(marked, key=lambda r: r.value)
+            lines += [
+                "",
+                "`{0}` is ordered, so the row to read is the ordinal alpha. The "
+                "nominal statistics beneath it are shown for comparison and are "
+                "not a second opinion on the same question: they charge a full "
+                "error for confusing Interval with Ratio, which is one step, and "
+                "the same full error for confusing Interval with Nominal, which "
+                "is three. That is what the gap between {1} and {2} is measuring. "
+                "Quoting the lower figure would send a corpus back to be "
+                "re-annotated for a disagreement that is mostly neighbours."
+                .format(axis.name, _fmt(alpha.value), _fmt(worst.value)),
+            ]
+
+    if alpha.value is None:
+        lines += ["", "Reading: not computable. {0}.".format(alpha.note or "no value")]
+    elif alpha.low is not None and _band(alpha.low) != _band(alpha.high):
+        lines += [
+            "",
+            "Reading: the point estimate sits in the {0} band, but the interval "
+            "runs from {1} to {2}, which covers {3} through {4}. The band is not "
+            "quoted on its own here, because on {5} units the data do not "
+            "separate those bands (Landis and Koch, 1977)."
+            .format(
+                _band(alpha.value), _fmt(alpha.low), _fmt(alpha.high),
+                _band(alpha.low), _band(alpha.high), alpha.units,
+            ),
+        ]
+    else:
+        lines += [
+            "",
+            "Reading: {0}.".format(agreement.interpret(alpha.value)),
+        ]
+    if percent.value is not None and distribution.get("chance_agreement") is not None:
         lines.append(
             "Raw agreement is {0} and agreement expected by chance alone is {1}, "
             "because {2} of all labels are `{3}`. The chance-corrected figure is "

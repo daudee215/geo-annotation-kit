@@ -17,6 +17,18 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from .schema import Axis
 
 
+def _present(by_annotator: Dict[str, Optional[str]]) -> Dict[str, str]:
+    """The annotators who actually gave a label on this unit.
+
+    A blank axis is a real answer in this package, and store.matrix already
+    omits blanks, so on the shipped path this changes nothing. These functions
+    are public and take a bare dict, though, and a None arriving from anywhere
+    else used to sort as a label, count as a distinct opinion, and score as the
+    largest possible disagreement rather than as an absence.
+    """
+    return {a: v for a, v in by_annotator.items() if v is not None}
+
+
 @dataclass(frozen=True)
 class ContestedUnit:
     """One unit the annotators did not agree on."""
@@ -25,12 +37,15 @@ class ContestedUnit:
     labels: Dict[str, str]
     distinct: int
     severity: float
+    raters: int = 0
 
     def __str__(self) -> str:
         opinions = ", ".join(
             "{0}={1}".format(a, v) for a, v in sorted(self.labels.items())
         )
-        return "{0:<34}{1:>5.2f}  {2}".format(self.unit, self.severity, opinions)
+        return "{0:<34}{1:>5.2f}  {2:>2} raters  {3}".format(
+            self.unit, self.severity, self.raters, opinions
+        )
 
 
 def contested(
@@ -45,13 +60,24 @@ def contested(
     between Interval and Nominal. On a nominal axis every disagreement has
     distance one and severity reduces to the proportion of disagreeing pairs,
     which is the right behaviour rather than a special case.
+
+    Severity is not comparable across units carrying different numbers of
+    opinions, which is why the rater count sits beside it in the row and in
+    __str__. Two annotators one step apart score 0.3333; three annotators one
+    step apart with a 2-1 majority score 0.2222, because the two who agree
+    contribute a zero-distance pair. The second unit is the more contested one
+    and sorts lower. Normalising the two onto one number would need a claim
+    about how a third opinion trades against a wider gap, and there is no
+    honest version of that claim, so the count is reported instead and the
+    reader can see which comparison they are making.
     """
     difference = axis.difference() if axis is not None else (
         lambda a, b: 0.0 if a == b else 1.0
     )
     rows: List[ContestedUnit] = []
     for unit, by_annotator in matrix.items():
-        values = list(by_annotator.values())
+        present = _present(by_annotator)
+        values = list(present.values())
         if len(values) < 2 or len(set(values)) == 1:
             continue
         total = pairs = 0.0
@@ -62,9 +88,10 @@ def contested(
         rows.append(
             ContestedUnit(
                 unit=unit,
-                labels=dict(by_annotator),
+                labels=dict(present),
                 distinct=len(set(values)),
                 severity=round(total / pairs, 4) if pairs else 0.0,
+                raters=len(values),
             )
         )
     rows.sort(key=lambda row: (-row.severity, -row.distinct, row.unit))
@@ -84,7 +111,7 @@ def confusion_pairs(
     """
     counts: Counter = Counter()
     for by_annotator in matrix.values():
-        values = list(by_annotator.values())
+        values = list(_present(by_annotator).values())
         for i in range(len(values)):
             for j in range(i + 1, len(values)):
                 if values[i] != values[j]:
@@ -153,14 +180,15 @@ def per_annotator(
     totals: Dict[str, List[float]] = {}
     labels_used: Dict[str, Counter] = {}
     for by_annotator in matrix.values():
-        people = list(by_annotator)
+        present = _present(by_annotator)
+        people = list(present)
         for person in people:
-            labels_used.setdefault(person, Counter())[by_annotator[person]] += 1
+            labels_used.setdefault(person, Counter())[present[person]] += 1
         for i in range(len(people)):
             for j in range(len(people)):
                 if i == j:
                     continue
-                gap = difference(by_annotator[people[i]], by_annotator[people[j]])
+                gap = difference(present[people[i]], present[people[j]])
                 totals.setdefault(people[i], []).append(gap)
     rows = []
     for person, gaps in sorted(totals.items()):
@@ -169,7 +197,7 @@ def per_annotator(
             {
                 "annotator": person,
                 "units": len(
-                    [1 for by in matrix.values() if person in by]
+                    [1 for by in matrix.values() if _present(by).get(person) is not None]
                 ),
                 "mean_distance": round(sum(gaps) / len(gaps), 4) if gaps else 0.0,
                 "disagreed_on": sum(1 for g in gaps if g > 0),
@@ -189,7 +217,7 @@ def label_distribution(matrix: Dict[str, Dict[str, str]]) -> dict:
     """
     counts: Counter = Counter()
     for by_annotator in matrix.values():
-        counts.update(by_annotator.values())
+        counts.update(_present(by_annotator).values())
     total = sum(counts.values())
     if not total:
         return {"total": 0, "counts": {}, "largest_share": 0.0, "chance_agreement": 0.0}

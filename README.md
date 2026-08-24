@@ -17,7 +17,7 @@ against a real GeoPackage rather than merely written.
 
 ```
 python3 demo.py
-python3 -m unittest discover -s tests          # 79 tests, nothing to install
+python3 -m unittest discover -s tests          # 84 tests, nothing to install
 
 pip install '.[geo]'
 python3 -m unittest tests.test_geo             # the GeoPackage loaders
@@ -155,9 +155,23 @@ Read this before the code.
 - **No annotation interface.** Annotations arrive through the API or a JSON Lines file.
   A real round needs something an annotator can sit in front of, and that is not here.
 - **Fleiss drops units with uneven rating counts** rather than padding them, and says how
-  many it dropped. Alpha handles those units properly and is the figure to quote.
+  many it dropped. Alpha handles those units properly and is the figure to quote. On an
+  ordered axis the report also marks Fleiss and Cohen as nominal statistics in the table
+  itself, because an unlabelled 0.582 sitting under an ordinal 0.883 is the mistake this
+  package exists to point out, printed in the one artefact a reviewer actually reads.
 - **Landis and Koch bands are a 1977 convention for medical kappa**, not a law. They are
-  printed because reviewers expect them, and never without an interval beside them.
+  printed because reviewers expect them, and never without an interval beside them. Where
+  the interval spans more than one band the report says which bands it spans instead of
+  naming the band the point estimate happens to fall in.
+- **No coefficient reports on fewer than five paired units.** Below that a figure is
+  decided by one or two disagreements: a single unit with two different labels gives alpha
+  exactly 0.0000, which is right and empty. The refusal names the shortfall, the same way
+  `geodata-server-bench` refuses a percentile its sample cannot support.
+- **`score_against_gold` scores annotators against a gold standard built from their own
+  votes.** On a unanimous unit nobody can be wrong by construction, so the headline
+  accuracy is largely majority membership. The figure is split by the basis of the gold
+  label so the adjudicated units, which are the only ones that can contradict an
+  annotator, are visible on their own. In the demo there is exactly one of them.
 
 ## What I would build next, in order
 
@@ -186,7 +200,7 @@ Read this before the code.
 | `gak/report.py` | the Markdown report, ending in a verdict |
 | `demo.py` | a calibration round end to end on three layers |
 | `fixtures/` | GeoJSON, CSV, and a two-layer GeoPackage with a CRS and nulls |
-| `tests/` | 79 unittest cases, the reference cross-check and the GeoPackage loaders |
+| `tests/` | 84 unittest cases, the reference cross-check and the GeoPackage loaders |
 
 ## Licence
 

@@ -29,7 +29,8 @@ it is computed from the coincidence matrix rather than from a fixed table.
 
 Bootstrap intervals are here because a kappa of 0.72 over 18 units is not
 evidence of anything, and reporting a point estimate without a spread invites
-exactly that mistake.
+exactly that mistake. MINIMUM_FOR is the same argument taken one step further:
+below a floor there is no point estimate worth printing either.
 """
 
 import random
@@ -38,6 +39,29 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 MISSING = None
+
+# Paired units each coefficient needs before it will report a number. Below
+# this a coefficient is decided by one or two disagreements: a single unit with
+# two different labels gives alpha exactly 0.0000, which is arithmetically
+# right and says nothing about a corpus. The floor is a floor and not a power
+# calculation, chosen so that no reported figure rests on fewer disagreements
+# than the bootstrap needs units to put an interval round it.
+#
+# geodata-server-bench refuses a percentile its sample cannot support and names
+# the shortfall in the same way. The two packages should not disagree about
+# whether a number too small to mean anything gets printed.
+MINIMUM_FOR = {
+    "Krippendorff's alpha": 5,
+    "Cohen's kappa": 5,
+    "Fleiss' kappa": 5,
+}
+
+
+def _shortfall(statistic: str, available: int) -> str:
+    """The note a coefficient carries when its sample is too small."""
+    return "{0} needs {1} paired units, this sample has {2}".format(
+        statistic, MINIMUM_FOR[statistic], available
+    )
 
 
 @dataclass(frozen=True)
@@ -119,6 +143,11 @@ def cohen_kappa(matrix: Dict[str, Dict[str, str]]) -> AgreementResult:
         return AgreementResult(
             "Cohen's kappa", None, 0, 2, "no unit labelled by both annotators",
         )
+    if len(pairs) < MINIMUM_FOR["Cohen's kappa"]:
+        return AgreementResult(
+            "Cohen's kappa", None, len(pairs), 2,
+            _shortfall("Cohen's kappa", len(pairs)),
+        )
     n = len(pairs)
     observed = sum(1 for a, b in pairs if a == b) / float(n)
     first_counts = Counter(a for a, _ in pairs)
@@ -161,6 +190,11 @@ def fleiss_kappa(matrix: Dict[str, Dict[str, str]]) -> AgreementResult:
             "Fleiss' kappa", None, len(units), len(annotators),
             "needs at least two ratings on a common number of units",
         )
+    if len(usable) < MINIMUM_FOR["Fleiss' kappa"]:
+        return AgreementResult(
+            "Fleiss' kappa", None, len(usable), len(annotators),
+            _shortfall("Fleiss' kappa", len(usable)),
+        )
 
     labels = sorted({v for present in usable.values() for v in present.values()})
     n = ratings_per_unit
@@ -181,7 +215,9 @@ def fleiss_kappa(matrix: Dict[str, Dict[str, str]]) -> AgreementResult:
             "Fleiss' kappa", None, N, len(annotators),
             "one label used throughout; kappa is undefined",
         )
-    note = "" if not dropped else "{0} units dropped for uneven rating counts".format(dropped)
+    note = "" if not dropped else "{0} {1} dropped for uneven rating counts".format(
+        dropped, "unit" if dropped == 1 else "units"
+    )
     return AgreementResult(
         "Fleiss' kappa", (p_bar - p_expected) / (1.0 - p_expected), N,
         len(annotators), note,
@@ -264,6 +300,11 @@ def krippendorff_alpha(
             "labels seen in the data but absent from the declared order: {0}"
             .format(", ".join(sorted(unseen)))
         )
+    if len(units) < MINIMUM_FOR["Krippendorff's alpha"]:
+        return AgreementResult(
+            "Krippendorff's alpha", None, len(units), len(annotators),
+            _shortfall("Krippendorff's alpha", len(units)),
+        )
 
     coincidence = _coincidence(units, labels)
     marginals = {
@@ -289,10 +330,15 @@ def krippendorff_alpha(
         for k in labels
     ) / (n - 1.0)
     if expected == 0:
+        # 0/0, not 1.0. Everybody used one label, so there is no expected
+        # disagreement for the observed disagreement to be corrected against,
+        # and the data cannot tell a careful coder from one pressing the same
+        # key every time. Returning 1.0 here reported the second as the first.
+        # cohen_kappa and fleiss_kappa already refuse this case, and the
+        # reference krippendorff package raises on it.
         return AgreementResult(
-            "Krippendorff's alpha", 1.0 if observed == 0 else None,
-            len(units), len(annotators),
-            "no expected disagreement; every annotator used one label",
+            "Krippendorff's alpha", None, len(units), len(annotators),
+            "one label used throughout; alpha is 0/0 and undefined",
         )
     return AgreementResult(
         "Krippendorff's alpha ({0})".format(level),

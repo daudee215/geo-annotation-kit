@@ -103,11 +103,11 @@ def build_annotations() -> AnnotationSet:
     for unit, by_annotator in LABELS.items():
         for annotator, (concept, quality, support) in by_annotator.items():
             labels = {}
-            if concept:
+            if concept is not None:
                 labels["concept"] = concept
-            if quality:
+            if quality is not None:
                 labels["quality"] = quality
-            if support:
+            if support is not None:
                 labels["support"] = support
             annotations.add(
                 unit, annotator, labels,
@@ -211,16 +211,29 @@ def main() -> None:
 
     heading("8. Scoring the annotators against the adjudicated labels")
     scored = adjudicate.score_against_gold(quality, decisions)
-    print("  gold units:", scored["gold_units"])
+    print("  gold units:", scored["gold_units"], "by basis:", scored["gold_by_basis"])
+    print()
+    print("  " + scored["caveat"])
+    print()
+    bases = sorted({b for row in scored["annotators"] for b in row["by_basis"]})
+    print("  {0:<8}{1:>8}".format("", "overall")
+          + "".join("{0:>14}".format(b) for b in bases))
     for row in scored["annotators"]:
-        print("  {0:<8}{1:>6.0%} of {2:>3}".format(
-            row["annotator"], row["accuracy"], row["scored"]), end="")
+        cells = ""
+        for basis in bases:
+            tally = row["by_basis"].get(basis)
+            cells += "{0:>14}".format(
+                "-" if tally is None
+                else "{0:.0%} of {1}".format(tally["accuracy"], tally["scored"])
+            )
+        print("  {0:<8}{1:>8}{2}".format(
+            row["annotator"], "{0:.0%}".format(row["accuracy"]), cells))
+    print()
+    for row in scored["annotators"]:
         if row["top_errors"]:
             worst = row["top_errors"][0]
-            print("   most often gave {0} where the gold is {1}".format(
-                worst["gave"], worst["gold"]))
-        else:
-            print()
+            print("  {0:<8}most often gave {1} where the gold is {2}".format(
+                row["annotator"], worst["gave"], worst["gold"]))
 
     heading("9. The report a reviewer would read")
     text = report.build(annotations, title="Calibration round 1", resamples=200)

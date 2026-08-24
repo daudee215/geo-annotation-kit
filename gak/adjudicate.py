@@ -247,6 +247,21 @@ def score_against_gold(
 ) -> dict:
     """How each annotator performs against the adjudicated labels.
 
+    Read the accuracy figures knowing where the gold standard came from. Most
+    of it is built from these same annotators' votes: on a unanimous unit the
+    label is by construction the one everybody gave, so nobody can be wrong on
+    it, and on a majority unit the two who formed the majority are correct by
+    the same construction. An accuracy computed over those units is largely a
+    measure of how often an annotator sat with the majority, which is not the
+    same thing as how often they were right. Only the adjudicated units carry
+    a judgement made independently of the votes, and there are usually very few
+    of them.
+
+    So the figure is split by the basis of the gold label rather than reported
+    as one number. The adjudicated column is the one that can contradict an
+    annotator; the unanimous column is arithmetic. A headline accuracy hiding
+    that ratio would flatter everybody.
+
     Only units the gold standard resolved are scored, and units the annotator
     did not label are not counted against them. Reported per annotator because
     a single accuracy figure hides the case that matters: one annotator
@@ -254,19 +269,25 @@ def score_against_gold(
     than a corpus problem.
     """
     gold = {d.unit: d.label for d in decisions if d.resolved}
+    basis_of = {d.unit: d.basis for d in decisions if d.resolved}
     rows: Dict[str, dict] = {}
     for unit, votes in matrix.items():
         truth = gold.get(unit)
         if truth is None:
             continue
+        basis = basis_of.get(unit, UNRESOLVED)
         for annotator, label in votes.items():
             row = rows.setdefault(
                 annotator,
-                {"annotator": annotator, "scored": 0, "correct": 0, "errors": Counter()},
+                {"annotator": annotator, "scored": 0, "correct": 0,
+                 "errors": Counter(), "by_basis": {}},
             )
             row["scored"] += 1
+            tally = row["by_basis"].setdefault(basis, {"scored": 0, "correct": 0})
+            tally["scored"] += 1
             if label == truth:
                 row["correct"] += 1
+                tally["correct"] += 1
             else:
                 row["errors"][(truth, label)] += 1
     out = []
@@ -278,6 +299,15 @@ def score_against_gold(
                 "correct": row["correct"],
                 "accuracy": round(row["correct"] / float(row["scored"]), 4)
                 if row["scored"] else 0.0,
+                "by_basis": {
+                    basis: {
+                        "scored": tally["scored"],
+                        "correct": tally["correct"],
+                        "accuracy": round(tally["correct"] / float(tally["scored"]), 4)
+                        if tally["scored"] else 0.0,
+                    }
+                    for basis, tally in sorted(row["by_basis"].items())
+                },
                 "top_errors": [
                     {"gold": g, "gave": a, "count": c}
                     for (g, a), c in row["errors"].most_common(3)
@@ -285,4 +315,14 @@ def score_against_gold(
             }
         )
     out.sort(key=lambda r: -r["accuracy"])
-    return {"gold_units": len(gold), "annotators": tuple(out)}
+    return {
+        "gold_units": len(gold),
+        "gold_by_basis": dict(Counter(basis_of.values()).most_common()),
+        "annotators": tuple(out),
+        "caveat": (
+            "The gold standard is built from these annotators' own votes. "
+            "Unanimous and majority units cannot contradict the annotators who "
+            "formed them, so accuracy over those is largely majority "
+            "membership. Only the adjudicated units test anything independent."
+        ),
+    }
